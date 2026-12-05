@@ -2,7 +2,7 @@
 \documentclass[11pt,letterpaper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,microtype,graphicx,booktabs,amsmath,amssymb,natbib,hyperref,xcolor,tikz}
+\usepackage{lmodern,microtype,graphicx,booktabs,tabularx,amsmath,amssymb,natbib,hyperref,xcolor,tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric}
 \hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
 \setlength{\parskip}{0.55em}\setlength{\parindent}{0pt}
@@ -134,29 +134,82 @@ Finish with a short synthesis paragraph, including (i) what is established, (ii)
 untested, (iii) how the proposed model plus empirical study can address the specific gap.
 This is the bridge to the methodology, not an additional introduction.
 
-\section{Method}
-\guide{Target ~1,600 words. Present the \emph{theoretical mathematical specification
-first}, then define model variants, training/inference and evaluation, assumptions, and a
-flow diagram. Place the actual empirical dataset, case study and implementation specific
-input details in the \emph{last method subsection} (as this is lower value applied information). 
-Never report findings in Method. Up to the end of the method, we should still be talking in future tense, not past tense.}
-\subsection{Synthetic population generation and traveler information}
-A synthetic population of commuters are generated for this model with an emphasis on travel plans, and not the demographics of the people themselves. This
-model focuses more on stated intentions of members of the population, not characteristics of the people. (Wang, et al, Embury et al,) While one's
-characteristics would certainly influence the language a person uses, we will assume that any language with stated travel plans would have geographies 
-that identify where something is in their localities. Each person is made of the following:
-    - A home zone and work zone
-    - Usual departure and return time
-    - Schedule flexiblity, and how often they skip or change the trip
-    - On an event day a scenario plan
-These values are derived from the following places within each model: In the simulation model, there are 20 hand-set "types" for every 1000 people. "Type" 
-refers to a shared home, work and schedule, not characteristics of people. In the network based on actual geographic locations, home-work pairs will be
-derived from LODES. Departure times will be derived from ACS table B08302. Return time, flexiblity, and skip rate will remain as stated assumptions. This
-construction of a synthetic population differs from other papers in that many start from PUMS and create an IPF or the like [Biramo and Torset, 2026 
-(and others)]. They may reweigh PUMS to align with local ACS totals to produce profiles with age, income, vehicle types, and so on. THen an activity model
-such as ActivitySim generates plans [cite]. This is unnecessary for this model because demographics do not change a traveler's lane decisions. When and where
-people travel changes those decisions. In addition, PUMA is more coarse than what this model needs, which is decisions at the block level where LODES works best. 
-If we wanted to assess how different groups use geographic language, then a PUMS analysis would be worth purusing but that is out of scope for this model. ssssssss
+\section{Methods}
+To create a robust and generalizable (not sure if I want to use model or simulation here), we will create two environments:
+a synthetic commuter population in a synthetic spatial network and a synthetic commuter population traveling in a real spatial
+network with ground truth data. Our real world spatial environment will be based on Fairfax County, VA zip codes and LODES data. 
+The synthetic population will be based on a set of hand-set types that are representative of the real world population. We create
+these two different environments to test the model's ability to generalize across different spatial and population contexts. 
+The synthetic environment allows us to control for various factors and test the robustness of our framework under different scenarios, 
+while the real-world environment provides a benchmark for evaluating the model's performance against actual traffic patterns. 
+\subsection{Agentic GeoAI Framework}
+For this study, we only use agents where autonomy is the key feature being tested. In addition to the synthetic and real-world environments, 
+we will have agents who perform the following functions: 
+    - generate a synthetic population of commuters with stated intentions
+    - interpret natural language statements
+    - ground the statements in a spatial context
+    - generate OD matrices
+    - simulate traffic flow based on the generated OD matrices.
+The agents that generate the stated intentions using natural language will use different large language models (LLMs) from those who interpret the statements and ground them in a
+spatial context. This separation of functions allows for a more modular and flexible framework, where different agents can be developed and tested independently.
+More importantly, the agents that interpret the statements and ground them in a spatial context will be trained on a separate dataset from the agents that 
+generate the stated intentions. This allows for less chances for LLM "cheating", overfitting, and data leakage. The agents that interpret the statements will be trained on a dataset of 
+natural language statements and their corresponding spatial representations, while the agents that generate the stated intentions will be trained on a dataset of 
+synthetic commuter profiles and their corresponding travel plans. The agents that generate the OD matrices will use the grounded statements to create a representation 
+of the expected traffic flow, which will then be used to simulate traffic patterns in both the synthetic and real-world environments. The simulation results will be 
+compared against actual traffic data to evaluate the accuracy and effectiveness of the proposed framework. We explicitly did not have agents perform duties such as 
+choosing the real world study area, gathering traffic flow data, or the Fairfax streets and points of interest from OpenStreetMap. There did not seem to be a marked 
+advantage to having agents download data from websites that were intermittently accessible to LLMs, and it would have been difficult to ensure that the agents were 
+not using the same data for training and testing.
+\begin{table}[htbp]
+\centering
+\small
+\caption{Agent functions and responsibilities.}
+\label{tab:agent_functions}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.16\textwidth} X X X}
+\toprule
+\textbf{Agent} & \textbf{Goal} & \textbf{Tools} & \textbf{Measured by} \\
+\midrule
+% Paste one row per agent: Agent & Goal & Tools & Measured by \\
+Development agent (off-the-shelf coding agent) & Adapt the shared pipeline to the approved Fairfax inputs until the locked checks pass or the iteration limit is reached; record changes and unresolved issues & Read/edit code, run pipeline and checks, inspect data & Researcher review \\
+Agentic parser & Turn one statement into a structured intent and a likelihood over places and hours, flagging conflicts with the agent's history & agent prior summary (prior-aware version only), POI catalog, snap to zone, travel time, flag & Hidden labels, vs single-shot and rule-based; prior-aware vs prior-blind \\
+Spatial search agent & Find the smallest useful share of stated intent, and where (zones, scenarios) it fails & query a cached result by settings, read zone maps and Moran's I & Full fixed design; random search with the same query budget \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\\subsubsection{Agentic parser}
+For each statement, the pipeline will use an agentic parser to turn the statement into a structured intent. The data schema is an activity category, time 
+(absolute, i.e.: "3:30pm", relative "after work", or vague "tonight"), named place, if any or certainty. The agentic parser will also flag any conflicts 
+with the agent's history, such as a statement that contradicts a previous statement or a statement that is inconsistent with the agent's known locations. 
+The agentic parser will be evaluated against hidden labels, as well as against single-shot and rule-based parsers. The prior-aware version of the agentic 
+parser will be compared against the prior-blind version to assess the value of incorporating prior knowledge into the parsing process. Each model will 
+have two LLMs: a strong hosted model and a small open model run locally. Comparing them shows what the agentic design adds and whether results depend on one model. 
+The agent looks up the person's place history in the gazetteer and uses that to resolve ambiguities in the natural language statements. For example, if a person 
+says they are going to "the usual cafe", the agent can use the place catalog rather than infer from the statement alone to determine which cafe is most likely 
+being referred to based on that person's prior travel to that place. Then the agent updates the person's history with the intent using Bayesian methods. The 
+statement mostly adjusts which places are most likely to be visited and when. The history will determine which location which will be weighted by examining the 
+alternatives from where they would likely be (a residuals measurement?). This probability (1 - adherence) determines whether a person keeps their usual schedule. 
+The parser thensnaps to the nearest zone and network node, and then checks feasiblity with network travel times, flagging failed trips. The parser also flags 
+unresolved ambiguity instead of simply assuming a location; this leaves room for the researcher to ensure that the model is producing realistic statements. 
+This will turn the agent's results into a probability weighted trip-chian and logs every lookup, check and correction.  
+Then the agentic parser will generate an OD matrix from the structured sum of all the population's expected trips by adding each prior year's OD. A scenario OD
+uses the updated trips for people who stated intent and either a. updates the prior for everyone else or b. provides a zone-level
+expansion of the stated intents to people who did not state intent. 
+\\subsubsection{Development agent}
+A bounded development agent adapts the shared pipeline to the approved empirical model inputs. It inspects the synthetic environment pipeline, implements the 
+geographic inputs, runs the pipeline and the locked checks, diagnoses failures (including data problems such as incomplete coverage, unexpected fields, failed joins, 
+or origins cut off by the main-roads filter), and repairs the implementation until the checks pass or an iteration limit is reached. It works on its own to log failures.
+The researcher reviews the changes. Routine downloads are fixed scripts, and the final experiments read only the saved, accepted inputs. The researcher keeps the 
+scientific specification. The agent may not change road capacities, the place-choice model, the prior and update rules, adherence, the volume–delay function, 
+population size or assumptions, the study boundary, data years, variables, or road-network definition, which origins and zones are included, or the checks. 
+A change that would alter the research conditions is flagged, not made. After any code change, the synethetic environmentmodel must reproduce its reference results. 
+The researcher reviews every change; the locked checks and the synthetic environment checks must pass. Any coding/logic problems the researcher catches and changes the 
+agent flags are logged and reported.
+\\subsubsection{Spatial search agent}
+The spatial search agent looks for the smallest share of stated intent that gives a useful prediction, and where it fails. It only chooses which results to inspect 
+and never edits code: within a fixed query budget, it queries cached results of the fixed design by setting (share stating intent, random or clustered sharers,
+adherence, scenario, parser, estimator), reads zone maps and Moran's I, and reports the threshold share and the zones and scenarios where it breaks down. It is 
+scored against the full fixed design (did it find the same threshold, and with how many queries?) and against random search with the same query budget.
 \subsection{Conceptual and mathematical formulation}
 [Enter your formal model here.]
 \subsection{Model configurations and hyperparameters}
@@ -167,36 +220,111 @@ spatially separated evaluation if appropriate.
 Also specify precision, recall, class-specific F1, sample counts and uncertainty intervals
 as appropriate. 
 \subsection{Analytical workflow}
-Figure~\ref{fig:workflow} is an example schematic. You should think how you can make something 
-like this for your own work (but also better, e.g., introduce nice color, graphics, etc). 
-Distinguish data inputs, model operations, and outputs. We want to show an analytical sequence.
-\begin{figure}[htbp]\centering
-\begin{tikzpicture}[node distance=5mm and 8mm, every node/.style={font=\small},
-block/.style={draw,rounded corners,align=center,text width=35mm,minimum height=10mm},
-arrow/.style={-{Latex[length=2.1mm]},thick}]
-\node[block] (def) {Model specification\\and research questions};
-\node[block,below=of def] (inputs) {Empirical imagery\\and reference labels};
-\node[block,below left=of inputs] (base) {Baseline features\\raw spectral bands};
-\node[block,below right=of inputs] (aug) {Augmented features\\bands + indices};
-\node[block,below=17mm of inputs] (train) {Matched training\\and spatial validation};
-\node[block,below=of train] (metrics) {Predictions, metrics\\and uncertainty};
-\node[block,below=of metrics] (rqs) {Quantitative panels\\for RQ1--RQ3};
-\draw[arrow] (def)--(inputs);\draw[arrow] (inputs)--(base);\draw[arrow] (inputs)--(aug);
-\draw[arrow] (base.south)--(train.north west);\draw[arrow] (aug.south)--(train.north
-east);
-\draw[arrow] (train)--(metrics);\draw[arrow] (metrics)--(rqs);
-\end{tikzpicture}
-\caption{Illustrative workflow. Boxes show theoretical specification,
-empirical inputs, matched model comparisons and research question quantitative
-outputs.}\label{fig:workflow}
-\end{figure}
+The model workflow will score every condition against the same realized trips on the same network. Experimental configurations will include varying the 
+number of agents, the complexity of the natural language statements, and the level of congestion in the traffic simulation. Below is a table of the experimental 
+configurations and their corresponding parameters.
+\begin{table}[htbp]
+\centering
+\small
+\caption{Experimental configurations and parameters.}
+\label{tab:experimental_configurations}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth} X X}
+\toprule
+\textbf{Condition} & \textbf{Information used for the prediction} & \textbf{Purpose} \\
+\midrule
+Historical baseline & Everyone's prior from past places and trips & Establish a baseline for comparison \\
+Structured intent & Correct structured intentions for those who state intent &  Value of stated intent, before language errors \\
+Language-derived intent & Intentions parsed and resolved by AI (or by rules) & How much of that value the GeoAI workflow delivers \\
+Perfect information & Every person's true plan & Ceiling
+\bottomrule
+\end{tabularx}
+\end{table}
+\subsection{Synthetic population generation and traveler information}
+A synthetic population of commuters are generated for this model with an emphasis on travel plans, and not the demographics of the people themselves. This
+model focuses more on stated intentions of members of the population, not characteristics of the people. (Wang, et al, Embury et al,) While one's
+characteristics would certainly influence the language a person uses, we will assume that any language with stated travel plans would have geographies 
+that identify where something is in their localities. Each person is made of the following:
+    - A home zone and work zone and other places they may go to, which are derived from LODES data
+    - Usual departure and return time
+    - Schedule flexiblity, and how often they skip or change the trip
+    - On an event day a scenario plan
+In the simulation model, there are 20 hand-set "types" for every 1000 people. "Type" refers to a resident's location characteristics: home zone, work zone, schedule 
+(flexiblity and usual departure/retun times), and share of days they skip or change trips. It is not based on characteristics of people which is typical of synthetic 
+populations generation studies. In the network based on actual geographic locations, home-work pairs will be derived from LODES. Departure times will be derived 
+from ACS table B08302. Return time, flexiblity, and skip rate will remain as stated assumptions. This construction of a synthetic population differs from other 
+papers in that many start from PUMS and create an IPF or the like [Biramo and Torset, 2026 (and others)]. They may reweigh PUMS to align with local ACS totals to 
+produce profiles with age, income, vehicle types, and so on. THen an activity model such as ActivitySim generates plans [cite]. This is unnecessary for this model 
+because demographics do not change a traveler's lane decisions. When and where people travel changes those decisions. In addition, PUMA is more coarse than what 
+this model needs, which is decisions at the block level where LODES works best. If we wanted to assess how different groups use geographic language, then a PUMS 
+analysis would be worth purusing but that is out of scope for this model.
+The model simulates 60 ordinary days with each type's day-to-day variation. These variation values are then averaged into hourly OD matrices. Over the same 
+historical days, each person also makes non-work trips: cafe, shopping, school pickup (people with children), and occasional events. Each has a few habitual places 
+per category, chosen with distance decay from home or work, plus some exploration. This helps establish a visit log for each person in the model. That log consists of 
+a probability that the person will travel to locations within each category and at certain hours. People with fewer visits are aligned to a prior population of people 
+with more visits, so that the model can learn from the prior population. The model then uses this prior population to help resolve ambiguities in the natural language 
+statements. For example, if a person says they are going to "the usual cafe", the model can use the prior population's visit log to determine which cafe is most 
+likely being referred to. The aggregation of all the prior activity profiles provides the baseline OD.
+The model then simulates typical days with ordinary variation. The stated intent scenarios include a cafe/shopping mix ("I'm going to the cafe at 4pm", "I'll go 
+shopping after work"); an event day ("Can't wait for the baseball game tonight": the stadium in Study 1, EagleBank Arena at GMU in Study 2); a school-pickup day 
+("I'll pick the kids up today"); and all combined. Each person's intended and realized trips are stored separately. Intended and realized trips are categorized as such
+based on how much the person adheres to their stated intentions. The model then compares this adherence to assess the accuracy of the stated intentions and the 
+effectiveness of the agentic GeoAI framework in predicting traffic patterns based on those intentions. The model also evaluates the impact of different factors, 
+such as schedule flexibility and trip skipping, on the accuracy of the predictions. This allows for a comprehensive analysis of how well the agentic framework 
+can bridge the gap between stated intentions and actual behavior in both synthetic and real-world environments.
+Natural language statements are generated for each person in the synthetic population, based on their travel plans and the scenarios they are assigned. The four intent
+types with varied phrasing, relative spatial references, and some abiguity. These are composed of phrases/statements in template form and from an LLM that is separate 
+from the models being tested. Some of the phrases are held back solely for testing. Strcutured intentions are kept as hidden labels are and are not acccesible to the
+agentic extraction workflow.
+To ensure that the synthetic population is representative of the empirical population the model conducts population checks comparing the synthetic population's commute
+distances and deaprture times with the empirical population's commute distances and departure times for plausibility, particularly using LODES and ACS. Atypical days 
+will differ from the baseline as intended. 
+\subsection{Synthetic spatial environment and network}
+The synthetic spatial environment used to model how the synthetic population travels within an urban context, is made up of 25 grid zones. Each zone snaps to the 
+street network also created for the environment. Each zone has a centroid, and the street network is made up of 100 nodes and 200 edges. The street network is designed 
+to mimic a typical urban street layout, with a mix of arterial roads, local streets, and intersections. THere are also landmarks and locations of interest with place 
+names. This environment is designed with realistic ambiguity (i.e.: two cafés on one street, a "downtown" with fuzzy edges, workplaces known by nickname). 
+Ground truth is exact for both geography and demand. Configuring the environment in this method provides a proof of concept for the OD demand and the stated intention. 
+Then it compares the parsers against the statements made by the synthetic population. The synthetic spatial environment allows for controlled experimentation with 
+different traffic scenarios and the evaluation of the agentic GeoAI framework's performance in predicting traffic patterns based on stated intentions. 
 \subsection{Empirical case study, datasets and parameterization}
-\guide{\textbf{This is intentionally the final Method subsection.} Only here identify the
-study location, sampling frame, spatial/temporal coverage, named datasets, acquisition
-dates, band definitions, labels, coordinate reference system, resolution, preprocessing,
-sample counts, missing data procedures, software versions, model parameter values and
-access/citation links. Include a study area map if appropriate.}
-
+For the empirical case study, we will use Fairfax County, VA as the real-world environment. The datasets used in this study include LODES data for home-work pairs, 
+ACS table B08302 for departure times, and OpenStreetMap data for the street network. The parameterization of the model will be based on the characteristics of 
+the synthetic population and the real-world environment, including travel times, distances, and congestion levels. We will run the same pipeline of generating a 
+synthetic population, interpreting their stated intentions, grounding them in a spatial context, generating OD matrices, and simulating traffic flow. We use OSMnx, 
+a Python package that allows for the easy download and analysis of street networks from OpenStreetMap, to download the census zones, place names to include the place
+where entities in the model will travel for a major event. For this study, Eagle Bank Arena on George Mason University's campus will be that target location. 
+To create a gazetteer of locations, we will use the OSMnx package to download points of interest (POIs) from OpenStreetMap. The POIs will be filtered to include only 
+those relevant to the study area and the synthetic population's travel plans. The POIs will be used to ground the natural language statements in a spatial context, 
+allowing for more accurate predictions of traffic patterns based on stated intentions. They will also be used to provide a prior history of the locations that the 
+synthetic population is likely to visit, which will inform the interpretation of their stated intentions. The street and highway network for four zip codes in 
+Fairfax County: 22030, 22031, 22032, and 22033, representing any location with a Fairfax, VA address. We then use this network to simulate traffic flow based on the 
+generated OD matrices. The traffic flow simulation will be conducted using a traffic simulation software, such as SUMO (Simulation of Urban Mobility), which allows 
+for the modeling of traffic flow and congestion in urban environments. The simulation results will be compared against actual traffic data from Fairfax County, VA, 
+to evaluate the accuracy and effectiveness of the proposed framework. This study tests grounding against real place names, spatial validity, and where prediction 
+errors occur in the network. The study also tests whether the model can generalize across different spatial and population contexts, and whether it can accurately 
+predict traffic patterns based on stated intentions in both synthetic and real-world environments. The results of this study will provide insights into the potential
+of using stated preference data to improve traffic management and route planning, particularly in scenarios where traditional data sources may be limited or unavailable.
+\subsection{Model components, datasets, and scope}
+Below is a table of the model components, datasets, and scope of the datasets. The model components include the synthetic population generation, natural language statement 
+generation, and spatial environment generation. 
+\begin{table}[htbp]
+\centering
+\small
+\caption{Model components, datasets, and scope.}
+\label{tab:model_components}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth} X X}
+\toprule
+\textbf{Component} & \textbf{Scope} \\
+\midrule
+Study area & Study 1: 5 × 5 grid town. Study 2: Fairfax, VA (Census ZIP areas for the Fairfax ZIPs, about 22030–22033), main roads only \\
+Spatial foundation & Study 1: synthetic grid with invented zones and place names. Study 2 (main spatial test): OSMnx street network, census-tract zones, place names from OSM \\
+Travel & Commute trips plus non-work trip chains (work → cafe → work, work → shop → home, work → school → home, work → venue → home) \\
+Traffic model & Static assignment with a volume–delay function \\
+Main outcome & Prediction error vs. the realized day: hourly OD and assigned link flows (transport planners); people present in each zone each hour, peak zone-hour error as the headline (power and other infrastructure providers) \\
+Additional outcomes & Spatial distribution of prediction error by zone; network delay as context
+\bottomrule
+\end{tabularx}
+\end{table}
 \section{Results}
 \guide{Target ~1,200 words. Structure subsections by RQ if that is the clearest mapping.
 Provide multi-panel quantitative graphics with informative captions and consistent scales;
